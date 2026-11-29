@@ -1,0 +1,22 @@
+{
+  "name": "credit-engine",
+  "version": "1.0.0",
+  "description": "محرك التقييم الائتماني: خادم وواجهة وحسابات مستخدمين، مع SQL Server",
+  "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "test": "node --no-warnings --test test/app.test.js test/docs.test.js test/docs-api.test.js test/prod.test.js",
+    "check:db": "node --no-warnings scripts/check-db.js",
+    "db:init": "node --no-warnings scripts/init-db.js"
+  },
+  "optionalDependencies": {
+    "mssql": "^11.0.1"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.0"
+  }
+}
