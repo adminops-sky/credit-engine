@@ -104,7 +104,7 @@ npm start
 ## هيكل المشروع
 
 ```
-server.js            الخادم وواجهات API
+main.js              الخادم وواجهات API
 lib/engine.js        منطق التقييم (يعمل في الخادم والمتصفح بنفس الشيفرة)
 lib/auth.js          كلمات السر والجلسات
 lib/db.js            SQL Server وSQLite

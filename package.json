@@ -2,13 +2,13 @@
   "name": "credit-engine",
   "version": "1.0.0",
   "description": "محرك التقييم الائتماني: خادم وواجهة وحسابات مستخدمين، مع SQL Server",
-  "main": "server.js",
+  "main": "main.js",
   "private": true,
   "engines": {
-    "node": "22.x"
+    "node": ">=22.5"
   },
   "scripts": {
-    "start": "node --no-warnings server.js",
+    "start": "node --no-warnings main.js",
     "test": "node --no-warnings --test test/app.test.js test/docs.test.js test/docs-api.test.js test/prod.test.js",
     "check:db": "node --no-warnings scripts/check-db.js",
     "db:init": "node --no-warnings scripts/init-db.js"

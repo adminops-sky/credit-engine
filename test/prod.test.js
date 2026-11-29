@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createApp } = require('../server');
+const { createApp } = require('../main');
 
 const PW = 'Start-Pass-2026';
 const NEW_PW = 'Better-Pass-2027x';

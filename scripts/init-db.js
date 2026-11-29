@@ -7,7 +7,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { createApp } = require('../server');
+const { createApp } = require('../main');
 
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;

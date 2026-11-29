@@ -43,6 +43,11 @@ Re-run `npm run db:init` after any update that changes `sql/schema.*.sql`, becau
 - Upload a small bank statement and an I-Score PDF.
 - Rotate the Turso token if it was ever pasted anywhere outside Vercel and your `.env`.
 
+## Troubleshooting
+
+- **`Invalid export found in module "/var/task/server.cjs"`**: Vercel auto-detects `server.js`, `app.js` and `index.js` (also under `src/`) in the project root as the app entry point. This project's only entry is `api/index.js`, and the Node server lives in `main.js` for that reason. Don't add or rename a file to one of those names at the root.
+- **Wrong region**: check the deployment's Functions tab. If it isn't `dub1`, set Function Region in Project Settings > Functions.
+
 ## Known limits on Vercel
 
 - Uploads are capped at 4 MB by default because the platform body limit is 4.5 MB. A larger limit needs Vercel's large request body beta (Pro plan, 4 GB function memory, `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`); then raise `MAX_DOC_MB`.

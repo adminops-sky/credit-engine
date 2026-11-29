@@ -1,6 +1,7 @@
 'use strict';
-/* نقطة دخول Vercel: يُنشأ التطبيق مرة لكل نسخة تشغيل (instance) ثم تُمرَّر إليه كل الطلبات. */
-const { createApp } = require('../server');
+/* نقطة دخول Vercel (الدالة الوحيدة في المشروع). لا تضف ملف server.js أو app.js أو index.js في جذر المشروع: Vercel يكتشفها تلقائيًا كنقطة دخول بديلة وتفشل بخطأ التصدير.
+    يُنشأ التطبيق مرة لكل نسخة تشغيل (instance) ثم تُمرَّر إليه كل الطلبات. */
+const { createApp } = require('../main');
 
 let appPromise = null;
 function getApp() {

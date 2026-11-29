@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('../server');
+const { createApp } = require('../main');
 const E = require('../lib/engine');
 const A = require('../lib/auth');
 
@@ -154,6 +154,7 @@ test('الحماية: CSRF وقفل الحساب والرؤوس الأمنية',
     assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
     assert.equal((await fetch(app.base + '/engine.js')).status, 200);
     assert.equal((await fetch(app.base + '/server.js')).status, 404);
+    assert.equal((await fetch(app.base + '/main.js')).status, 404);
     assert.equal((await fetch(app.base + '/data/credit.db')).status, 404);
   } finally { await app.close(); }
 });

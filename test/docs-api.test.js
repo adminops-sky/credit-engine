@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('fs');
 const path = require('path');
-const { createApp } = require('../server');
+const { createApp } = require('../main');
 
 const PW = 'Start-Pass-2026', PW2 = 'Better-Pass-2027x';
 const fx = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n));
