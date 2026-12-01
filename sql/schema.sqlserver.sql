@@ -71,8 +71,14 @@ CREATE TABLE dbo.applications (
   cfg_version     INT   NULL,
   reviewed_at     FLOAT NULL,
   reviewed_by     NVARCHAR(36)  NULL,
-  is_example      INT   NOT NULL DEFAULT 0
+  is_example      INT   NOT NULL DEFAULT 0,
+  extra_json      NVARCHAR(MAX) NULL        -- قيم البنود المخصصة المضافة من الإعدادات
 )
+GO
+
+-- ترقية قواعد بيانات قائمة: إضافة عمود البنود المخصصة إن لم يوجد (آمن للتكرار)
+IF COL_LENGTH(N'dbo.applications', N'extra_json') IS NULL
+  ALTER TABLE dbo.applications ADD extra_json NVARCHAR(MAX) NULL
 GO
 
 IF OBJECT_ID(N'dbo.audit_log', N'U') IS NULL

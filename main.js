@@ -149,7 +149,7 @@ async function createApp(env) {
   purgeTimer.unref();
 
   /* ---------- الطلبات ---------- */
-  const APP_COLS = ['id', 'name', 'age', 'edu', 'job', 'emp', 'income', 'debt', 'late', 'util', 'area', 'club', 'school', 'coll', 'amount', 'created_at', 'created_by', 'status', 'score', 'decision', 'dti', 'reason_primary', 'result_json', 'cfg_version', 'reviewed_at', 'reviewed_by', 'is_example'];
+  const APP_COLS = ['id', 'name', 'age', 'edu', 'job', 'emp', 'income', 'debt', 'late', 'util', 'area', 'club', 'school', 'coll', 'amount', 'created_at', 'created_by', 'status', 'score', 'decision', 'dti', 'reason_primary', 'result_json', 'cfg_version', 'reviewed_at', 'reviewed_by', 'is_example', 'extra_json'];
 
   function validateApplication(b, cfg) {
     const out = {};
@@ -176,6 +176,22 @@ async function createApp(env) {
       if (!cfg.opts[k].some((o) => o.k === v)) throw bad('قيمة غير صالحة في حقل ' + labels[k] + '.');
       out[k] = v;
     });
+    // قيم البنود المخصصة المضافة من الإعدادات (اختيارية، ويُستبعد البند عند غياب قيمته)
+    const extra = {};
+    const inExtra = (b.extra && typeof b.extra === 'object') ? b.extra : {};
+    (cfg.custom || []).forEach((c) => {
+      const raw = inExtra[c.id];
+      if (raw === undefined || raw === null || raw === '') return;
+      if (c.kind === 'opts') {
+        if (!(cfg.opts[c.id] || []).some((o) => o.k === String(raw))) throw bad('قيمة غير صالحة في حقل ' + c.short + '.');
+        extra[c.id] = String(raw);
+      } else {
+        const v = Number(raw);
+        if (!isFinite(v) || Math.abs(v) > 1e12) throw bad(c.short + ': أدخل رقمًا صحيحًا.');
+        extra[c.id] = v;
+      }
+    });
+    out.extra_json = Object.keys(extra).length ? JSON.stringify(extra) : null;
     return out;
   }
 
@@ -189,6 +205,7 @@ async function createApp(env) {
       id: r.id, name: r.name, age: r.age, edu: r.edu, job: r.job, emp: r.emp, income: r.income, debt: r.debt, late: r.late,
       util: r.util, area: r.area, club: r.club, school: r.school, coll: r.coll, amount: r.amount,
       createdAt: r.created_at, createdBy: r.created_by, status: r.status === 'reviewed' ? 'reviewed' : 'pending',
+      extra: (() => { try { return r.extra_json ? JSON.parse(r.extra_json) : {}; } catch (e) { return {}; } })(),
       example: !!r.is_example, reviewedAt: r.reviewed_at, reviewedBy: r.reviewed_by, cfgVersion: r.cfg_version, result: null
     };
     if (r.status === 'reviewed') {
@@ -200,11 +217,11 @@ async function createApp(env) {
   }
 
   async function doReview(row, user, cfg) {
-    const extra = {}, kinds = [];
+    const docIn = {}, kinds = [];
     (await db.all("SELECT kind, inputs_json FROM application_docs WHERE application_id = ? AND status = 'confirmed'", [row.id])).forEach((d) => {
-      try { Object.assign(extra, JSON.parse(d.inputs_json || '{}')); kinds.push(d.kind); } catch (e) { /* تجاهل */ }
+      try { Object.assign(docIn, JSON.parse(d.inputs_json || '{}')); kinds.push(d.kind); } catch (e) { /* تجاهل */ }
     });
-    const r = E.evaluate(Object.assign(appFromRow(row), extra), cfg);
+    const r = E.evaluate(Object.assign(appFromRow(row), docIn), cfg);
     const reasonPrimary = r.decision !== 'approved' && r.reasons[0] ? r.reasons[0] : null;
     await db.run(
       'UPDATE applications SET status = ?, score = ?, decision = ?, dti = ?, reason_primary = ?, result_json = ?, cfg_version = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?',
@@ -341,7 +358,15 @@ async function createApp(env) {
     if (Number(body.baseVersion) !== cur.v) throw new HttpError(409, 'عدّل مستخدم آخر الإعدادات أثناء عملك. حدّث الصفحة ثم أعد المحاولة.');
     const r = await db.run('UPDATE app_config SET body = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = 1 AND version = ?', [JSON.stringify(cfg), Date.now(), c.user.id, cur.v]);
     if (!r.changes) throw new HttpError(409, 'عدّل مستخدم آخر الإعدادات أثناء عملك. حدّث الصفحة ثم أعد المحاولة.');
-    await audit(c, 'config_updated', String(cur.v + 1), 'تم حفظ الإعدادات');
+    const ids = (x) => (x.custom || []).map((f) => f.id);
+    const added = (cfg.custom || []).filter((f) => !ids(cur).includes(f.id)).map((f) => f.short);
+    const removed = (cur.custom || []).filter((f) => !ids(cfg).includes(f.id)).map((f) => f.short);
+    const offNow = Object.keys(cfg.off || {}).sort().join(','), offBefore = Object.keys(cur.off || {}).sort().join(',');
+    const notes = [];
+    if (added.length) notes.push('بنود مضافة: ' + added.join('، '));
+    if (removed.length) notes.push('بنود محذوفة: ' + removed.join('، '));
+    if (offNow !== offBefore) notes.push('البنود المعطلة: ' + (offNow || 'لا شيء'));
+    await audit(c, 'config_updated', String(cur.v + 1), 'تم حفظ الإعدادات' + (notes.length ? ' — ' + notes.join(' | ') : ''));
     const out = await getConfig();
     out.updatedByName = c.user.displayName;
     return { config: out };
@@ -366,6 +391,7 @@ async function createApp(env) {
   });
 
   route('GET', '/api/applications.csv', { role: WRITE }, async (c) => {
+    await getConfig(); // يحدّث سجل أسماء البنود المخصصة عبر نسخ الخادم
     const rows = await db.all('SELECT * FROM applications ORDER BY created_at DESC', []);
     const names = await userNames();
     const cell = (v) => {
@@ -681,6 +707,7 @@ async function createApp(env) {
 
   /* ----- المؤشرات ----- */
   route('GET', '/api/stats', { role: ANY }, async () => {
+    await getConfig(); // يحدّث سجل أسماء البنود المخصصة عبر نسخ الخادم
     const rows = await db.all('SELECT ' + LITE + ' FROM applications', []);
     const s = computeStats(rows, Date.now());
     const recentRows = rows.filter((r) => r.status === 'reviewed').sort((a, b) => (b.reviewed_at || 0) - (a.reviewed_at || 0)).slice(0, 6);
@@ -914,6 +941,7 @@ async function createApp(env) {
     bootstrap = { username: uname, password: pw, generated };
   }
   await purgeSessions();
+  await getConfig(); // يملأ سجل أسماء البنود المخصصة لعرض أسباب الرفض
 
   return {
     server, db, bootstrap,

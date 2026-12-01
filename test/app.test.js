@@ -49,7 +49,8 @@ test('المحرك: الأوزان والقرارات وقواعد الرفض ا
   const cfg = E.normalizeCfg(E.DEFAULT_CFG);
   assert.equal(E.validateCfg(cfg), '');
   // العوامل الأساسية مجموع أوزانها 100، والاختيارية تُستبعد عند غياب مستنداتها فلا تغيّر الدرجة
-  const sum = E.FACTORS.filter((f) => !f.optional).reduce((s, f) => s + cfg.w[f.id], 0);
+  // مجموع كل الأوزان الفعلية المفعّلة 100 تمامًا، ولا يتجاوزه أبدًا
+  const sum = E.factorsOf(cfg).reduce((s, f) => s + cfg.w[f.id], 0);
   assert.equal(sum, 100);
   const base = E.evaluate(GOOD, cfg);
   assert.deepEqual(base.na.sort(), ['bkBuffer', 'bkIncome', 'bkRisk', 'iscore']);
@@ -357,4 +358,56 @@ test('الأمثلة التجريبية وسجل التدقيق', async () => {
     const audit = (await admin.req('GET', '/api/audit')).data.items.map((x) => x.act);
     for (const a of ['login', 'password_changed', 'seed_examples', 'delete_examples']) assert.ok(audit.includes(a), a);
   } finally { await app.close(); }
+});
+
+test('المحرك: بنود مخصصة ومعطلة وسقف 100% للأوزان', () => {
+  const GOODA = { income: 12000, debt: 2000, late: 0, emp: 6, age: 40, util: 20, job: 'gov', edu: 'bach', area: 'maa', club: 'basic', school: 'priv', coll: 'part' };
+  const base = E.normalizeCfg(E.DEFAULT_CFG);
+  const baseScore = E.evaluate(GOODA, base).score;
+  // إضافة بند مخصص بخيارات: لا يؤثر إلا عند وجود قيمته في الطلب
+  const raw = E.clone(base);
+  raw.w.payment -= 10; // نفرغ 10% للبند الجديد
+  raw.custom = [{ id: 'x_abc123', short: 'علاقة بنكية', reason: 'ضعف العلاقة البنكية', kind: 'opts', unit: '' }];
+  raw.w.x_abc123 = 10;
+  raw.opts = Object.assign({}, raw.opts, { x_abc123: [{ k: 'long', l: 'أكثر من 5 سنوات', r: 100 }, { k: 'none', l: 'لا توجد', r: 0 }] });
+  const cfg = E.normalizeCfg(raw, true);
+  assert.equal(E.validateCfg(cfg), '');
+  const without = E.evaluate(GOODA, cfg);
+  assert.ok(without.na.includes('x_abc123'));
+  const strongC = E.evaluate(Object.assign({}, GOODA, { extra: { x_abc123: 'long' } }), cfg);
+  const weakC = E.evaluate(Object.assign({}, GOODA, { extra: { x_abc123: 'none' } }), cfg);
+  assert.ok(strongC.max.x_abc123 > 0 && strongC.score > weakC.score);
+  assert.equal(E.evaluate(Object.assign({}, GOODA, { extra: { x_abc123: 'bogus' } }), cfg).na.includes('x_abc123'), true);
+  assert.equal(E.reasonLabel('f:x_abc123'), 'ضعف العلاقة البنكية');
+  // بند مخصص رقمي بشرائح
+  const raw2 = E.clone(cfg);
+  raw2.custom.push({ id: 'x_num01', short: 'سنوات العلاقة', reason: '', kind: 'bands', unit: 'سنة' });
+  raw2.w.x_num01 = 0; raw2.bands.x_num01 = [{ u: 2, r: 20 }, { u: null, r: 100 }];
+  const c2 = E.normalizeCfg(raw2, true);
+  assert.equal(E.validateCfg(c2), '');
+  assert.ok(E.evaluate(Object.assign({}, GOODA, { extra: { x_num01: 8 } }), c2).na.includes('x_num01') === false);
+  // السقف: تجاوز 100% مرفوض برسالة واضحة
+  const over = E.clone(cfg); over.w.payment += 5;
+  assert.match(E.validateCfg(E.normalizeCfg(over, true)), /يتجاوز 100%/);
+  // تعطيل بند أساسي يُخرجه من الحساب والسقف، وتبقى الدرجة على مقياس 100
+  const off = E.clone(base); off.off = { club: true, school: true };
+  const co = E.normalizeCfg(off, true);
+  assert.equal(E.validateCfg(co), '');
+  const ro = E.evaluate(GOODA, co);
+  assert.equal('club' in ro.max, false);
+  assert.ok(ro.score > 0 && ro.score <= 100);
+  // حذف كل البنود غير ممكن: مجموع صفر
+  const none = E.clone(base); none.off = {}; E.FACTORS.forEach((f) => { none.off[f.id] = true; });
+  assert.match(E.validateCfg(E.normalizeCfg(none, true)), /أكبر من صفر/);
+  // معرّف مخصص غير صالح يُتجاهل، واسم فارغ مرفوض
+  const badId = E.clone(base); badId.custom = [{ id: 'x_<script>', short: 'س', kind: 'bands' }];
+  assert.equal(E.normalizeCfg(badId, true).custom.length, 0);
+  const noName = E.clone(cfg); noName.custom[0].short = '  ';
+  assert.match(E.validateCfg(E.normalizeCfg(noName, true)), /اسمًا/);
+  // ترحيل الإعدادات القديمة (أوزان 100 للأساسية + اختيارية افتراضية) يعطي مجموعًا لا يتجاوز 100 بنفس نسب الأساسية
+  const legacy = E.normalizeCfg({ w: { payment: 22, dti: 22, emp: 12, job: 8, edu: 6, age: 5, area: 6, club: 3, school: 4, util: 6, coll: 6, iscore: 14, bkIncome: 6, bkBuffer: 5, bkRisk: 5 } });
+  assert.ok(E.factorsOf(legacy).reduce((s, f) => s + legacy.w[f.id], 0) <= 100.0001);
+  assert.ok(Math.abs(legacy.w.payment / legacy.w.job - 22 / 8) < 0.05);
+  assert.equal(E.validateCfg(legacy), '');
+  assert.ok(baseScore > 0);
 });

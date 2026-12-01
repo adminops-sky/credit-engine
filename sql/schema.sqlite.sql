@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS applications (
   cfg_version     INTEGER,
   reviewed_at     REAL,
   reviewed_by     TEXT,
-  is_example      INTEGER NOT NULL DEFAULT 0
+  is_example      INTEGER NOT NULL DEFAULT 0,
+  extra_json      TEXT
 )
 GO
 

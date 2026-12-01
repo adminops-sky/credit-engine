@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-var E = window.Engine, FACTORS = E.FACTORS, KNOCK = E.KNOCK, evaluate = E.evaluate, reasonLabel = E.reasonLabel, clone = E.clone;
+var E = window.Engine, FACTORS = E.FACTORS, factorsOf = E.factorsOf, KNOCK = E.KNOCK, evaluate = E.evaluate, reasonLabel = E.reasonLabel, clone = E.clone;
 
 /* ---------- أدوات ---------- */
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -60,9 +60,9 @@ function ringSvg(score, dec) {
   return '<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="الدرجة ' + fmt(score) + ' من 100"><circle class="trk" cx="60" cy="60" r="52" stroke-width="10"/><circle class="prg ' + cls + '" cx="60" cy="60" r="52" stroke-width="10" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 60 60)"/><text x="60" y="68" text-anchor="middle">' + fmt(score) + '</text></svg>';
 }
 function barsHtml(r) {
-  return '<div class="bars">' + FACTORS.map(function (f) {
+  return '<div class="bars">' + factorsOf(S.cfg).map(function (f) {
     var p = r.points[f.id] || 0, m = r.max[f.id] || 0;
-    if (f.optional && m === 0) return '<div class="bar-row na"><div class="bar-top"><span>' + esc(f.short) + '</span><span>غير محتسب (لا يوجد مستند معتمد)</span></div></div>';
+    if (f.optional && m === 0) return '<div class="bar-row na"><div class="bar-top"><span>' + esc(f.short) + '</span><span>' + (f.custom ? 'غير محتسب (لم تُدخل قيمته)' : 'غير محتسب (لا يوجد مستند معتمد)') + '</span></div></div>';
     return '<div class="bar-row"><div class="bar-top"><span>' + esc(f.short) + '</span><span>' + fmt(p) + ' / ' + fmt(m) + '</span></div><div class="bar-track"><div class="bar-fill" style="width:' + (m > 0 ? p / m * 100 : 0) + '%"></div></div></div>';
   }).join('') + '</div>';
 }
@@ -169,7 +169,7 @@ function listView() {
 /* ---------- طلب جديد ---------- */
 function defaultForm() {
   var o = S.cfg.opts, has = function (l, k) { return l.some(function (x) { return x.k === k; }) ? k : l[0].k; };
-  return { name: '', age: 34, edu: has(o.edu, 'bach'), job: has(o.job, 'priv'), emp: 4, income: 15000, debt: 4500, late: 0, util: 35, area: has(o.area, 'nasr'), club: has(o.club, 'basic'), school: has(o.school, 'priv'), coll: has(o.coll, 'none'), amount: 80000 };
+  return { name: '', age: 34, edu: has(o.edu, 'bach'), job: has(o.job, 'priv'), emp: 4, income: 15000, debt: 4500, late: 0, util: 35, area: has(o.area, 'nasr'), club: has(o.club, 'basic'), school: has(o.school, 'priv'), coll: has(o.coll, 'none'), amount: 80000, extra: {} };
 }
 function formView(v) {
   v = v || defaultForm(); var o = S.cfg.opts;
@@ -180,6 +180,14 @@ function formView(v) {
   h += '<div class="fgroup"><h3>العمل والدخل</h3><div class="fields">' + sel('job', 'طبيعة الوظيفة', o.job, v.job) + num('emp', 'مدة التوظيف أو مزاولة النشاط (سنة)', v.emp, 'min="0" step="0.5"') + num('income', 'صافي الدخل الشهري', v.income, 'min="0" step="100"') + num('debt', 'إجمالي الالتزامات الشهرية', v.debt, 'min="0" step="50"') + '<div class="derived full">نسبة الالتزام إلى الدخل: <b id="dti-out">—</b></div></div></div>';
   h += '<div class="fgroup"><h3>السجل الائتماني</h3><div class="fields">' + num('late', 'مرات التأخر في السداد خلال آخر 12 شهرًا', v.late, 'min="0" step="1"') + '<div><label for="f-util">استخدام الحدود الائتمانية الحالية</label><div class="range-line"><input type="range" id="f-util" min="0" max="100" step="1" value="' + esc(v.util) + '"><output id="util-out" for="f-util">' + esc(v.util) + '%</output></div></div></div></div>';
   h += '<div class="fgroup"><h3>الموقع والنمط الاجتماعي</h3><div class="fields">' + sel('area', 'منطقة السكن', o.area, v.area) + sel('club', 'الاشتراك في الأندية', o.club, v.club) + sel('school', 'مدارس الأبناء', o.school, v.school) + '</div></div>';
+  var cu = S.cfg.custom || [];
+  if (cu.length) {
+    h += '<div class="fgroup"><h3>بنود إضافية</h3><p class="hint" style="margin:0 0 10px">اترك البند فارغًا إن لم تتوفر قيمته؛ يُستبعد من الحساب ويُعاد توزيع وزنه.</p><div class="fields">' + cu.map(function (c) {
+      var val = v.extra && v.extra[c.id] !== undefined ? v.extra[c.id] : '';
+      if (c.kind === 'opts') return '<div><label for="f-' + c.id + '">' + esc(c.short) + '</label><select id="f-' + c.id + '" data-extra="1"><option value="">غير محدد</option>' + optHtml(o[c.id] || [], val) + '</select></div>';
+      return '<div><label for="f-' + c.id + '">' + esc(c.short) + (c.unit ? ' (' + esc(c.unit) + ')' : '') + '</label><input type="number" step="any" id="f-' + c.id + '" data-extra="1" value="' + esc(val) + '"></div>';
+    }).join('') + '</div></div>';
+  }
   h += '<div class="fgroup"><h3>الضمانات والمبلغ</h3><div class="fields">' + sel('coll', 'الضمانات', o.coll, v.coll) + num('amount', 'مبلغ التمويل المطلوب', v.amount, 'min="0" step="1000"') + '</div></div>';
   h += '<div class="actions"><button class="btn btn-primary" data-action="save-new" data-review="1">حفظ وفحص فوري</button><button class="btn" data-action="save-new" data-review="0">حفظ كطلب جديد دون فحص</button></div></div>';
   h += '<aside class="preview"><h3>الدرجة المتوقعة</h3><div id="pv"></div></aside></div>';
@@ -187,7 +195,9 @@ function formView(v) {
 }
 function collectForm() {
   var n = function (id) { var x = parseFloat($('#f-' + id).value); return isFinite(x) ? x : 0; }, t = function (id) { return $('#f-' + id).value; };
-  return { name: t('name').trim(), age: n('age'), edu: t('edu'), job: t('job'), emp: n('emp'), income: n('income'), debt: n('debt'), late: n('late'), util: n('util'), area: t('area'), club: t('club'), school: t('school'), coll: t('coll'), amount: n('amount') };
+  var extra = {};
+  (S.cfg.custom || []).forEach(function (c) { var el = $('#f-' + c.id); if (el && el.value !== '') extra[c.id] = c.kind === 'opts' ? el.value : Number(el.value); });
+  return { extra: extra, name: t('name').trim(), age: n('age'), edu: t('edu'), job: t('job'), emp: n('emp'), income: n('income'), debt: n('debt'), late: n('late'), util: n('util'), area: t('area'), club: t('club'), school: t('school'), coll: t('coll'), amount: n('amount') };
 }
 function updatePreview() {
   var box = $('#pv'); if (!box || !$('#f-age')) return;
@@ -207,24 +217,39 @@ function settingsView() {
   h += '<section class="sx"><h3>حدود القرار</h3><p class="hint">الدرجة من 100: من حد القبول فأكثر تُقبل، ومن حد المراجعة إلى أقل من حد القبول تُحال لمراجعة يدوية، وما دون ذلك يُرفض.</p><div class="two"><div><label for="s-ap">حد القبول</label><input type="number" id="s-ap" min="0" max="100" data-path="thresholds.approve" value="' + esc(d.thresholds.approve) + '"></div><div><label for="s-rv">حد المراجعة اليدوية</label><input type="number" id="s-rv" min="0" max="100" data-path="thresholds.review" value="' + esc(d.thresholds.review) + '"></div></div></section>';
   h += '<section class="sx"><h3>سياسة الفحص المزدوج</h3><p class="hint">تمنع أي مستخدم من فحص طلب سجّله بنفسه، فيراجعه شخص آخر قبل القرار.</p><label class="check-line"><input type="checkbox" data-path="policy.fourEyes"' + (d.policy && d.policy.fourEyes ? ' checked' : '') + '> تفعيل الفحص المزدوج</label></section>';
   h += '<section class="sx"><h3>قواعد الرفض المباشر</h3><p class="hint">إذا انطبقت قاعدة مفعّلة يُرفض الطلب مهما بلغت درجته.</p>' + Object.keys(KNOCK).map(function (k) { var kr = d.knock[k]; return '<div class="krow"><input type="checkbox" data-path="knock.' + k + '.on" aria-label="تفعيل القاعدة"' + (kr.on ? ' checked' : '') + '><span>' + esc(KNOCK[k].label) + '</span><div class="kv"><input type="number" data-path="knock.' + k + '.v" value="' + esc(kr.v) + '" aria-label="' + esc(KNOCK[k].label) + '"></div><span class="u">' + esc(KNOCK[k].unit) + '</span></div>'; }).join('') + '</section>';
-  h += '<section class="sx"><h3>أوزان العوامل</h3><p class="hint">أدخل الوزن بأي مقياس. تُحوَّل الأوزان تلقائيًا إلى نسب من 100 في عمود الوزن الفعلي. العوامل المأخوذة من I-Score وكشف الحساب تُحتسب فقط عند وجود مستند معتمد للطلب، وإلا يُعاد توزيع وزنها على بقية العوامل.</p><div class="wrow head"><span>العامل</span><span>الوزن</span><span style="text-align:end">الوزن الفعلي</span></div>' + FACTORS.map(function (f) { var w = Math.max(0, +d.w[f.id] || 0); return '<div class="wrow"><span>' + esc(f.short) + '</span><input type="number" min="0" step="1" data-path="w.' + f.id + '" value="' + esc(d.w[f.id]) + '" aria-label="وزن ' + esc(f.short) + '"><span class="eff" id="eff-' + f.id + '">' + (W > 0 ? fmt(w / W * 100) : 0) + '%</span></div>'; }).join('') + '<div class="wrow total"><span>المجموع</span><span id="wsum" class="num">' + fmt(W) + '</span><span class="eff">100%</span></div></section>';
-  h += '<section class="sx"><h3>معدلات المدخلات</h3><p class="hint">لكل مدخل معدل من 0 إلى 100 يُضرب في وزن العامل. في الشرائح الرقمية تُطبَّق أول شريحة تكون القيمة فيها أقل من الحد.</p>' + FACTORS.map(function (f) {
+  var FS = factorsOf(d), offList = FACTORS.filter(function (f) { return d.off && d.off[f.id]; });
+  h += '<section class="sx"><h3>أوزان البنود</h3><p class="hint">الوزن هو النسبة الفعلية للبند من 100، ولا يجوز أن يتجاوز مجموع البنود المفعّلة 100%. يمكنك تعطيل أي بند أساسي (يُستبعد من الحساب ويمكن إعادته)، أو إضافة بنود جديدة وحذفها. البنود المأخوذة من I-Score وكشف الحساب والبنود المضافة تُحتسب فقط عند وجود قيمتها للطلب، وإلا يُعاد توزيع وزنها على بقية البنود.</p><div class="wrow head"><span>البند</span><span>الوزن %</span><span style="text-align:end"></span></div>' +
+    FS.map(function (f) {
+      var act = f.custom ? '<button class="btn btn-sm btn-quiet" data-action="factor-del" data-id="' + f.id + '">' + (S.armed === 'fd' + f.id ? 'تأكيد الحذف' : 'حذف') + '</button>' : '<button class="btn btn-sm btn-quiet" data-action="factor-off" data-id="' + f.id + '">تعطيل</button>';
+      return '<div class="wrow"><span>' + esc(f.short || '(بدون اسم)') + (f.custom ? '<em class="tag">مضاف</em>' : '') + '</span><input type="number" min="0" max="100" step="0.5" data-path="w.' + f.id + '" value="' + esc(d.w[f.id]) + '" aria-label="وزن ' + esc(f.short) + '"><span class="eff">' + act + '</span></div>';
+    }).join('') +
+    '<div class="wrow total"><span>المجموع</span><span id="wsum" class="num"></span><span class="eff" id="wstat"></span></div>';
+  if (offList.length) h += '<h4 style="margin:16px 0 6px;font-size:14px;color:var(--muted);font-weight:500">بنود معطلة</h4>' + offList.map(function (f) { return '<div class="wrow"><span class="muted">' + esc(f.short) + '</span><span></span><span class="eff"><button class="btn btn-sm" data-action="factor-on" data-id="' + f.id + '">تفعيل</button></span></div>'; }).join('');
+  h += '<h4 style="margin:18px 0 6px;font-size:14px;color:var(--muted);font-weight:500">إضافة بند جديد</h4><div class="fields" style="max-width:760px"><div><label for="nf-name">اسم البند</label><input type="text" id="nf-name" maxlength="60" placeholder="مثال: مدة التعامل مع البنك"></div><div><label for="nf-kind">نوع المدخل</label><select id="nf-kind"><option value="bands">رقم بشرائح (مثل عدد السنوات)</option><option value="opts">اختيار من قائمة</option></select></div><div><label for="nf-unit">الوحدة (للأرقام)</label><input type="text" id="nf-unit" maxlength="20" placeholder="سنة"></div><div><label for="nf-reason">نص سبب الرفض عند ضعفه (اختياري)</label><input type="text" id="nf-reason" maxlength="120"></div></div><div class="actions" style="margin-top:12px"><button class="btn" data-action="factor-add">إضافة البند</button></div></section>';
+  h += '<section class="sx"><h3>معدلات المدخلات</h3><p class="hint">لكل مدخل معدل من 0 إلى 100 يُضرب في وزن البند. في الشرائح الرقمية تُطبَّق أول شريحة تكون القيمة فيها أقل من الحد.</p>' + FS.map(function (f) {
     var body = '';
+    if (f.custom) {
+      var ci = (d.custom || []).findIndex(function (c) { return c.id === f.id; });
+      body += '<div class="fields" style="margin-bottom:10px"><div><label>اسم البند</label><input type="text" maxlength="60" data-path="custom.' + ci + '.short" value="' + esc(f.short) + '"></div><div><label>سبب الرفض عند ضعفه</label><input type="text" maxlength="120" data-path="custom.' + ci + '.reason" value="' + esc(f.reason) + '">' + '</div>' + (f.kind === 'bands' ? '<div><label>الوحدة</label><input type="text" maxlength="20" data-path="custom.' + ci + '.unit" value="' + esc(f.unit) + '"></div>' : '') + '</div>';
+    }
     if (f.kind === 'bands') {
-      body = d.bands[f.id].map(function (b, i, arr) { var last = i === arr.length - 1; return '<div class="rate-row"><div class="rr-l">' + (last ? 'غير ذلك' : 'أقل من <input type="number" step="any" data-path="bands.' + f.id + '.' + i + '.u" value="' + esc(b.u) + '" aria-label="حد الشريحة"> ' + esc(f.unit || '')) + '</div><div class="rr-r"><input type="number" min="0" max="100" data-path="bands.' + f.id + '.' + i + '.r" value="' + esc(b.r) + '" aria-label="المعدل"><span>%</span></div></div>'; }).join('');
+      body = d.bands[f.id].map(function (b, i, arr) { var last = i === arr.length - 1; return '<div class="rate-row"><div class="rr-l">' + (last ? 'غير ذلك' : 'أقل من <input type="number" step="any" data-path="bands.' + f.id + '.' + i + '.u" value="' + esc(b.u) + '" aria-label="حد الشريحة"> ' + esc(f.unit || '')) + '</div><div class="rr-r"><input type="number" min="0" max="100" data-path="bands.' + f.id + '.' + i + '.r" value="' + esc(b.r) + '" aria-label="المعدل"><span>%</span>' + (!last && arr.length > 2 ? '<button class="icon-btn" data-action="band-del" data-f="' + f.id + '" data-i="' + i + '" aria-label="حذف الشريحة">×</button>' : '') + '</div></div>'; }).join('') + '<button class="btn btn-quiet" data-action="band-add" data-f="' + f.id + '">إضافة شريحة</button>';
     } else {
       body = d.opts[f.id].map(function (o, i, arr) { return '<div class="rate-row"><div class="rr-l"><input type="text" data-path="opts.' + f.id + '.' + i + '.l" value="' + esc(o.l) + '" aria-label="اسم الخيار" maxlength="120"></div><div class="rr-r"><input type="number" min="0" max="100" data-path="opts.' + f.id + '.' + i + '.r" value="' + esc(o.r) + '" aria-label="المعدل"><span>%</span>' + (arr.length > 1 ? '<button class="icon-btn" data-action="opt-del" data-f="' + f.id + '" data-i="' + i + '" aria-label="حذف الخيار">×</button>' : '') + '</div></div>'; }).join('') + '<button class="btn btn-quiet" data-action="opt-add" data-f="' + f.id + '">إضافة خيار</button>';
     }
-    return '<details class="fx" data-f="' + f.id + '"><summary>' + esc(f.short) + '<span>' + (f.kind === 'bands' ? 'شرائح رقمية' : 'خيارات من قائمة') + '</span></summary><div class="fx-body">' + body + '</div></details>';
+    return '<details class="fx" data-f="' + f.id + '"' + (S.openFx === f.id ? ' open' : '') + '><summary>' + esc(f.short || '(بدون اسم)') + '<span>' + (f.kind === 'bands' ? 'شرائح رقمية' : 'خيارات من قائمة') + '</span></summary><div class="fx-body">' + body + '</div></details>';
   }).join('') + '</section>';
   h += '<section class="sx"><h3>إعادة الفحص</h3><p class="hint">الطلبات المفحوصة تحتفظ بنتيجتها وقت الفحص. بعد تغيير الإعدادات يمكنك إعادة فحصها بالقواعد الجديدة.</p><button class="btn" data-action="reeval-all">إعادة فحص كل الطلبات المفحوصة</button><div class="note-box">العوامل غير المالية مثل منطقة السكن ومدارس الأبناء والأندية قد تعمل كبدائل غير مباشرة لخصائص محمية. راجع استخدامها مع إدارة المخاطر والالتزام قبل اعتماد الأوزان في قرارات حقيقية.</div></section>';
   if (S.cfg.updatedAt) h += '<p class="muted" style="font-size:13px">إصدار الإعدادات ' + S.cfg.v + '، آخر حفظ ' + dtime(S.cfg.updatedAt) + (S.cfg.updatedByName ? ' بواسطة ' + esc(S.cfg.updatedByName) : '') + '.</p>';
   return h;
 }
 function updateWeightsUi() {
-  var d = S.draft, W = 0; FACTORS.forEach(function (f) { W += Math.max(0, +d.w[f.id] || 0); });
-  FACTORS.forEach(function (f) { var e = $('#eff-' + f.id); if (e) e.textContent = (W > 0 ? fmt(Math.max(0, +d.w[f.id] || 0) / W * 100) : 0) + '%'; });
-  var s = $('#wsum'); if (s) s.textContent = fmt(W);
+  var d = S.draft, W = 0; factorsOf(d).forEach(function (f) { W += Math.max(0, +d.w[f.id] || 0); });
+  W = Math.round(W * 100) / 100;
+  var s1 = $('#wsum'); if (s1) s1.textContent = fmt(W) + '%';
+  var st = $('#wstat');
+  if (st) { st.textContent = W > 100 ? 'يتجاوز 100% بمقدار ' + fmt(Math.round((W - 100) * 100) / 100) + '%' : W === 100 ? 'مكتمل' : 'متبقٍ ' + fmt(Math.round((100 - W) * 100) / 100) + '% (تُحوَّل الدرجة إلى مقياس 100)'; st.style.color = W > 100 ? 'var(--bad)' : ''; }
+  if (s1) s1.style.color = W > 100 ? 'var(--bad)' : '';
 }
 
 /* ---------- المستخدمون وسجل التدقيق ---------- */
@@ -262,6 +287,11 @@ function appDrawerHtml(a) {
   var h = '<div class="sheet-head"><div><h2 id="dr-title">' + esc(a.name) + (a.example ? '<em class="tag">مثال</em>' : '') + '</h2><div style="margin-top:6px">' + pill(st) + '</div></div><button class="icon-btn" data-action="close" aria-label="إغلاق" style="color:var(--ink)">×</button></div>';
   if (r) h += '<div class="ring-box">' + ringSvg(r.score, r.decision) + '<div>' + notesHtml(r) + (r.reasons && r.reasons.length ? '' : '<p class="muted" style="font-size:13.5px">لا توجد ملاحظات سلبية رئيسية.</p>') + '</div></div><h4>تفصيل الدرجة حسب العامل</h4>' + barsHtml(r);
   else h += '<p class="muted">لم يُفحص هذا الطلب بعد.</p>';
+  var customRows = (S.cfg.custom || []).map(function (c) {
+    var v = a.extra && a.extra[c.id]; if (v === undefined) return '<div><dt>' + esc(c.short) + '</dt><dd>—</dd></div>';
+    if (c.kind === 'opts') { var l = ((S.cfg.opts[c.id] || []).filter(function (x) { return x.k === v; })[0] || {}).l; v = l || v; } else v = fmt(v) + (c.unit ? ' ' + c.unit : '');
+    return '<div><dt>' + esc(c.short) + '</dt><dd>' + esc(v) + '</dd></div>';
+  }).join('');
   var rows = ['age', 'edu', 'job', 'emp', 'income', 'debt', 'late', 'util', 'area', 'club', 'school', 'coll', 'amount'].map(function (k) {
     var v = a[k];
     if (['edu', 'job', 'area', 'club', 'school', 'coll'].indexOf(k) >= 0) { var l = (S.cfg.opts[k] || []).filter(function (x) { return x.k === v; })[0]; v = l ? l.l : v; }
@@ -269,7 +299,7 @@ function appDrawerHtml(a) {
     return '<div><dt>' + FIELD_LABELS[k] + '</dt><dd>' + esc(v) + '</dd></div>';
   }).join('');
   if (r && r.dti <= 200) rows += '<div><dt>الالتزام إلى الدخل</dt><dd>' + fmt(r.dti) + '%</dd></div>';
-  h += '<h4>بيانات الطلب</h4><dl class="dl">' + rows + '</dl>';
+  h += '<h4>بيانات الطلب</h4><dl class="dl">' + rows + customRows + '</dl>';
   h += '<h4>المستندات المساندة</h4><p class="muted" style="font-size:13px;margin-bottom:8px">تقرير I-Score وكشف الحساب مؤشرات مساعدة: لا تدخل التقييم إلا بعد أن يراجع المحلل القيم المستخرجة ويعتمدها.</p>' + docBlockHtml(a, 'iscore') + docBlockHtml(a, 'bank');
   h += '<h4>السجل</h4><dl class="dl"><div><dt>تاريخ التسجيل</dt><dd>' + dtime(a.createdAt) + '</dd></div>' + (a.reviewedAt ? '<div><dt>تاريخ الفحص</dt><dd>' + dtime(a.reviewedAt) + '</dd></div>' : '') + (a.createdByName ? '<div><dt>سُجّل بواسطة</dt><dd>' + esc(a.createdByName) + '</dd></div>' : '') + (a.reviewedByName ? '<div><dt>فُحص بواسطة</dt><dd>' + esc(a.reviewedByName) + '</dd></div>' : '') + (a.cfgVersion ? '<div><dt>إصدار الإعدادات</dt><dd>' + a.cfgVersion + '</dd></div>' : '') + '</dl>';
   h += '<div class="actions">' + (canWrite() ? '<button class="btn btn-primary" data-action="review-one" data-id="' + esc(a.id) + '">' + (r ? 'إعادة الفحص بالإعدادات الحالية' : 'فحص الآن') + '</button>' : '') + (canAdmin() ? '<button class="btn btn-danger" data-action="del-app" data-id="' + esc(a.id) + '">' + (S.armed === a.id ? 'تأكيد الحذف' : 'حذف الطلب') + '</button>' : '') + '</div>';
@@ -409,6 +439,7 @@ function renderView() {
   else if (S.view === 'settings') {
     var open = $$('.fx[open]').map(function (x) { return x.dataset.f; });
     v.innerHTML = settingsView();
+    updateWeightsUi();
     open.forEach(function (id) { var e = $('.fx[data-f="' + id + '"]'); if (e) e.open = true; });
   }
 }
@@ -444,7 +475,7 @@ async function nav(view) {
   try { await loadView(); if (S.view === view) render(); } catch (e) { if (S.user) toast(e.message); }
 }
 async function afterLogin() {
-  S.cfg = (await api('GET', '/api/config')).config;
+  S.cfg = (await api('GET', '/api/config')).config; E.normalizeCfg(S.cfg);
   try { S.ai = await api('GET', '/api/ai/status'); } catch (e) { S.ai = { enabled: false }; }
   S.view = 'dash'; S.stats = null;
   render();
@@ -517,14 +548,40 @@ async function onClick(e) {
       await openApp(r.application.id);
     });
   }
-  else if (act === 'opt-add') { S.draft.opts[t.dataset.f].push({ k: 'o' + Date.now().toString(36), l: 'خيار جديد', r: 50 }); S.dirty = true; renderView(); }
-  else if (act === 'opt-del') { S.draft.opts[t.dataset.f].splice(+t.dataset.i, 1); S.dirty = true; renderView(); }
+  else if (act === 'opt-add') { S.openFx = t.dataset.f; S.draft.opts[t.dataset.f].push({ k: 'o' + Date.now().toString(36), l: 'خيار جديد', r: 50 }); S.dirty = true; renderView(); }
+  else if (act === 'opt-del') { S.openFx = t.dataset.f; S.draft.opts[t.dataset.f].splice(+t.dataset.i, 1); S.dirty = true; renderView(); }
+  else if (act === 'band-add') {
+    S.openFx = t.dataset.f; var bl = S.draft.bands[t.dataset.f], prevU = bl.length > 1 ? Number(bl[bl.length - 2].u) : 0;
+    bl.splice(bl.length - 1, 0, { u: (isFinite(prevU) ? prevU : 0) + 10, r: 50 }); S.dirty = true; renderView();
+  }
+  else if (act === 'band-del') { S.openFx = t.dataset.f; S.draft.bands[t.dataset.f].splice(+t.dataset.i, 1); S.dirty = true; renderView(); }
+  else if (act === 'factor-off') { S.draft.off = S.draft.off || {}; S.draft.off[id] = true; S.dirty = true; renderView(); toast('تم تعطيل البند. اضغط حفظ لتطبيق ذلك.'); }
+  else if (act === 'factor-on') { if (S.draft.off) delete S.draft.off[id]; S.dirty = true; renderView(); }
+  else if (act === 'factor-del') {
+    if (S.armed !== 'fd' + id) { S.armed = 'fd' + id; renderView(); return; }
+    S.armed = null;
+    S.draft.custom = (S.draft.custom || []).filter(function (c) { return c.id !== id; });
+    delete S.draft.w[id]; delete S.draft.bands[id]; delete S.draft.opts[id];
+    S.dirty = true; renderView(); toast('تم حذف البند. اضغط حفظ لتطبيق ذلك.');
+  }
+  else if (act === 'factor-add') {
+    var nm = ($('#nf-name').value || '').trim(), kind = $('#nf-kind').value;
+    if (!nm) { toast('اكتب اسم البند أولًا.'); $('#nf-name').focus(); return; }
+    if ((S.draft.custom || []).length >= 20) { toast('وصلت للحد الأقصى من البنود المضافة (20).'); return; }
+    var nid = 'x_' + Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'k');
+    while (nid.length < 5) nid += 'k';
+    S.draft.custom = (S.draft.custom || []).concat([{ id: nid, short: nm, reason: ($('#nf-reason').value || '').trim() || ('ضعف ' + nm), kind: kind, unit: kind === 'bands' ? ($('#nf-unit').value || '').trim() : '' }]);
+    S.draft.w[nid] = 0;
+    if (kind === 'bands') S.draft.bands[nid] = [{ u: 10, r: 100 }, { u: null, r: 50 }];
+    else S.draft.opts[nid] = [{ k: 'o1', l: 'خيار 1', r: 100 }, { k: 'o2', l: 'خيار 2', r: 50 }];
+    S.openFx = nid; S.dirty = true; renderView(); toast('أُضيف البند بوزن 0%. حدّد وزنه ومعدلاته ثم احفظ.');
+  }
   else if (act === 'reset-cfg') { var keep = { v: S.cfg.v }; S.draft = Object.assign(clone(E.DEFAULT_CFG), keep); S.dirty = true; renderView(); toast('تمت استعادة القيم الافتراضية. اضغط حفظ لتطبيقها.'); }
   else if (act === 'save-cfg') {
     await guard(async function () {
       var err = E.validateCfg(E.normalizeCfg(S.draft, true)); if (err) { toast(err); return; }
       var r = await api('PUT', '/api/config', { cfg: S.draft, baseVersion: S.cfg.v });
-      S.cfg = r.config; S.dirty = false; S.draft = null; toast('تم حفظ الإعدادات'); renderView();
+      S.cfg = r.config; E.normalizeCfg(S.cfg); S.dirty = false; S.draft = null; toast('تم حفظ الإعدادات'); renderView();
     });
   }
   else if (act === 'reeval-all') {

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --no-warnings main.js",
-    "test": "node --no-warnings --test test/app.test.js test/docs.test.js test/docs-api.test.js test/prod.test.js",
+    "test": "node --no-warnings --test test/app.test.js test/docs.test.js test/docs-api.test.js test/factors.test.js test/prod.test.js",
     "check:db": "node --no-warnings scripts/check-db.js",
     "db:init": "node --no-warnings scripts/init-db.js"
   },
